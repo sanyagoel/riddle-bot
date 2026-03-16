@@ -1,25 +1,73 @@
 const cron = require("node-cron");
-const riddles = require("../riddles/riddles.json");
 const Riddle = require("../models/Riddle");
+const RiddlePool = require("../models/RiddlePool");
 
 module.exports = (client) => {
 
-cron.schedule("0 12 * * *", async () => {
+  async function postRiddle() {
 
-  const channel = client.channels.cache.get(process.env.CHANNEL_ID);
+    console.log("Posting new riddle:", new Date());
 
-  const random = riddles[Math.floor(Math.random() * riddles.length)];
+    const channel = client.channels.cache.get(process.env.CHANNEL_ID);
+    if (!channel) {
+      console.log("Channel not found.");
+      return;
+    }
 
-  const today = new Date().toDateString();
+    const lastRiddle = await Riddle.findOne().sort({ createdAt: -1 });
 
-  await Riddle.create({
-    question: random.question,
-    answer: random.answer,
-    date: today
-  });
+    if (lastRiddle && !lastRiddle.solved) {
 
-  channel.send(`🧩 **Daily Riddle**\n\n${random.question}\n\nReply using \`!answer your_guess\``);
+      await channel.send(
+        `⏰ **Time's up!**\n\nThe answer to the previous riddle was: **${lastRiddle.answer}**`
+      );
 
-});
+      lastRiddle.solved = true;
+      await lastRiddle.save();
+    }
+
+    let riddle = await RiddlePool.aggregate([
+      { $match: { used: false } },
+      { $sample: { size: 1 } }
+    ]);
+
+    riddle = riddle[0];
+
+    if (!riddle) {
+
+      console.log("All riddles used. Resetting pool.");
+
+      await RiddlePool.updateMany({}, { used: false });
+
+      const newPick = await RiddlePool.aggregate([
+        { $sample: { size: 1 } }
+      ]);
+
+      riddle = newPick[0];
+    }
+
+    await RiddlePool.updateOne(
+      { _id: riddle._id },
+      { used: true }
+    );
+
+    await Riddle.create({
+      question: riddle.question,
+      answer: riddle.answer
+    });
+
+    await channel.send(
+`🧩 **New Riddle**
+
+${riddle.question}
+
+Reply using \`!answer your_guess\``
+    );
+
+  }
+
+  postRiddle();
+
+  cron.schedule("0 */2 * * *", postRiddle);
 
 };

@@ -6,10 +6,8 @@ module.exports = {
 
   async execute(message, args) {
 
-    const guess = args.join(" ").toLowerCase();
-    const today = new Date().toDateString();
-
-    const riddle = await Riddle.findOne({ date: today });
+    const guess = args.join(" ").toLowerCase().trim();
+    const riddle = await Riddle.findOne().sort({ createdAt: -1 });
 
     if (!riddle) {
       return message.reply("No riddle today.");
@@ -19,7 +17,11 @@ module.exports = {
       return message.reply("Riddle already solved.");
     }
 
-    if (guess === riddle.answer.toLowerCase()) {
+    const correctAnswer = riddle.answer.toLowerCase().trim();
+
+    if (guess === correctAnswer) {
+
+      await message.react("✅");
 
       riddle.solved = true;
       riddle.winner = message.author.id;
@@ -41,6 +43,10 @@ module.exports = {
       message.channel.send(
         `🎉 ${message.author} got the correct answer!\n\nAnswer: **${riddle.answer}**\n+10 points`
       );
+
+    } else {
+
+      await message.react("❌");
 
     }
 

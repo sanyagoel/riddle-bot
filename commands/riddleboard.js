@@ -1,7 +1,7 @@
 const Score = require("../models/Score");
 
 module.exports = {
-  name: "leaderboard",
+  name: "riddleboard",
 
   async execute(message) {
 
